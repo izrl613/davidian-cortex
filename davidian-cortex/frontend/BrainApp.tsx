@@ -71,6 +71,10 @@ export function DavidianCortex() {
   const [projects, setProjects] = useState<BrainProject[]>(() => readStored(PROJECTS_KEY, []));
   const [profileName, setProfileName] = useState<string>(() => readStored(PROFILE_KEY, 'Israel David'));
   const [nameDraft, setNameDraft] = useState(profileName);
+  const [identityVectors, setIdentityVectors] = useState<Map<string, any[]>>(new Map());
+  const [digitalReview, setDigitalReview] = useState<string>('');
+  const [vectorModule, setVectorModule] = useState<string>('');
+  const [vectorBody, setVectorBody] = useState<string>('');
   const [compactMode, setCompactMode] = useState<boolean>(() => readStored(DENSITY_KEY, false));
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [projectName, setProjectName] = useState('');
@@ -109,13 +113,40 @@ export function DavidianCortex() {
   useEffect(() => { writeStored(DENSITY_KEY, compactMode); }, [compactMode]);
   useEffect(() => { if (!toast) return; const id = window.setTimeout(() => setToast(''), 3600); return () => window.clearTimeout(id); }, [toast]);
   useEffect(() => {
-    const onShortcut = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault(); setActiveNav('library'); window.setTimeout(() => searchRef.current?.focus(), 30);
+    const ipcRenderer = (window as any).ipcRenderer;
+    if (ipcRenderer) {
+      ipcRenderer.on('cloud-import-result', (event: any, result: any) => {
+        if (result.type === 'iCloudNotes') {
+          setNotes(old => [...result.notes, ...old]);
+          setToast(`${result.notes.length} iCloud notes imported`);
+        } else if (result.type === 'OneDrive') {
+          setFiles(old => [...result.files, ...old]);
+          setToast(`${result.files.length} OneDrive files imported`);
+        } else if (result.type === 'GoogleDrive') {
+          setFiles(old => [...result.files, ...old]);
+          setToast(`${result.files.length} Google Drive files imported`);
+        } else if (result.type === 'NotebookLM') {
+          setNotes(old => [...result.notes, ...old]);
+          setToast(`${result.notes.length} NotebookLM notes imported`);
+        }
+      });
+      ipcRenderer.on('identity-synthesis-result', (event: any, result: any) => {
+        setIdentityVectors(result.vectors);
+        setDigitalReview(result.summary || '');
+        setToast('Identity synthesis complete with qwen3-vl:4b');
+      });
+      ipcRenderer.on('digital-life-review-result', (event: any, result: any) => {
+        setDigitalReview(result.aiReview || 'Review complete');
+        setToast('Digital life review analyzed');
+      });
+    }
+    return () => {
+      if (ipcRenderer) {
+        ipcRenderer.removeAllListeners('cloud-import-result');
+        ipcRenderer.removeAllListeners('identity-synthesis-result');
+        ipcRenderer.removeAllListeners('digital-life-review-result');
       }
     };
-    window.addEventListener('keydown', onShortcut);
-    return () => window.removeEventListener('keydown', onShortcut);
   }, []);
 
   const appendFiles = async (list: FileList | File[], source: Source = 'Local files') => {
@@ -219,6 +250,9 @@ export function DavidianCortex() {
       <div className="rail-divider"/>
       <div className="rail-section-head"><span>CONNECTED SOURCES</span><button title="Add source" onClick={() => setDialog('sources')}><Plus size={15}/></button></div>
       {(['iCloud Drive','OneDrive','Google Drive'] as CloudService[]).map(name => <button key={name} className="source-item" onClick={() => { setConnectService(name); setDialog('connect'); }}><span className={`provider-dot ${name.toLowerCase().replaceAll(' ','-')}`}>{providerMeta[name].glyph}</span><span>{name}</span><span className={`source-state ${providers[name] ? 'connected' : ''}`}>{providers[name] ? '●' : '○'}</span></button>)}
+      <div className="rail-divider"/>
+      <div className="rail-section-head"><span>AI KNOWLEDGE BASE</span><button title="Enrich AI understanding" onClick={() => runDigitalLifeReview()}><Sparkles size={14}/> Digital Life Review</button></div>
+      {(['iCloud Notes','NotebookLM'] as const[]).map(name => <button key={name} className="source-item" onClick={() => { setDialog('connect'); }}><span className={`provider-dot ${name.toLowerCase().replaceAll(' ','-')}`}>{name === 'iCloud Notes' ? '✎' : '✦'}</span><span>{name}</span><span className={`source-state`}>📥 Import</span></button>)}
       <div className="rail-divider"/>
       <div className="rail-section-head"><span>QUICK ACCESS</span></div>
       <button className="quick-item" onClick={() => setActiveNav('notebooks')}><span className="quick-icon violet"><BookOpen size={14}/></span><span>Gemini notebooks</span><ChevronDown size={13}/></button>
